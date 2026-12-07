@@ -1,4 +1,4 @@
-# OmniViewCTF - Caster Edition v2.2
+# OmniViewCTF - Caster Edition v2.3
 
 OmniViewCTF - Caster Edition is a neutral broadcast-oriented fork of OmniViewCTF for Unreal Tournament 99 CTF.
 
@@ -6,10 +6,42 @@ It focuses on giving casters a cleaner spectator HUD, compact live statistics, s
 
 ---
 
+## Tournament broadcasts in v2.3
+
+In **Stream Settings**, enable **Show tournament series**, enter a title, both team names and up to five unique map filenames, then select **Apply**. For example, `Pace` and `CTF-Pace.unr` match the same map. Include edition suffixes such as `Bleak-CE100`. Keep the same team colors throughout the series.
+
+Each map row shows flag captures. The header counts maps won. Keep the spectator HUD active through the end of each map to record its result. Results are saved locally and follow the map when you reorder the list. **Review held** lets you confirm an interrupted result. If a BO3 ends 2–0, remove the unplayed map and apply the edit to finish the series.
+
+The scoreboard marks the player on camera with a pointer and an amber row. The kill feed can color each player by team. The compact series panel shares the lower HUD with **Last cap** and MVP. In Free Spect, floating player names give the AMP and BELT panels room.
+
+With **General → Show accuracy info** enabled, the spectator bar can show the observed player's hit percentage for the equipped weapon, accumulated over the current map. The indicator appears when the server supplies a reading and the bar has room.
+
+### Installation and optional server features
+
+Close UT and copy the contents of the release ZIP's `System/` folder to the caster's `UnrealTournament/System/`. On upgrade, keep your existing `.ini` to preserve your settings. Open **Mod → OmniViewCTF - Caster Edition → Start**.
+
+Server administrators can install the following features independently. Their compiled packages are in `OptionalServer/System/` in the release ZIP. Copy the selected package to the server's `System/` folder and restart the server after configuring it.
+
+- **Weapon accuracy** requires an existing UTSAccuBeta4_2 installation. Under `[Engine.GameEngine]`, enable the following entries once.
+
+```ini
+ServerPackages=UTSAccuBeta4_2
+ServerActors=UTSAccuBeta4_2.UTSDamageMut
+ServerPackages=OVAccuracy
+ServerActors=OVAccuracy.OVAccuracyRelay
+```
+
+- **Confirmed headshots** require `ServerPackages=OVHeadshots` in the same section and `OVHeadshots.OVHeadshotRelay` in the startup mutator list. If the server uses a download redirect, distribute the matching client-downloadable packages there.
+- **Custom Unreal Arena AMP timer** uses `ServerActors=OVAmpTimer.OVAmpTimerActor` in the same section on servers running UAAmplifier. This keeps the map pickup visible to the caster throughout its respawn. Servers with the stock AMP already use the regular item timer.
+
 ## Version history
 
+### v2.3 - Caster Edition
+
+Tournament series, team-colored kill feed, optional weapon accuracy and spectator HUD layout updates.
+
 ### v2.2 - Caster Edition
-Current release / edit by **ToastyCL**.
+Edit by **ToastyCL**.
 
 v2.2 adds live weapon information to the spectator bar while preserving the compact single-line broadcast layout.
 
@@ -392,8 +424,8 @@ Please keep the original credits and fork history when redistributing modified v
 
 ## Release
 
-**OmniViewCTF - Caster Edition v2.2**
+**OmniViewCTF - Caster Edition v2.3**
 
 **Caster Edition edit by ToastyCL**
 
-Released: **25 October 2026**
+Build date: **7 December 2026**

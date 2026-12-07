@@ -59,6 +59,39 @@ var string OldViewToggleKey;
 
 var overlayhud OHUD;
 
+var float LastContentRight;
+var bool Syncing;
+
+function LayoutBinding(UMenuLabelControl Caption,UMenuLabelControl Marker,UMenuRaisedButton Button,float Edge)
+{
+  // Keep labels entirely outside the input target, including its right half.
+  Button.WinLeft=Edge-80;
+  Marker.WinLeft=Button.WinLeft-15;
+  Marker.WinWidth=13;
+  Caption.WinWidth=Marker.WinLeft-Caption.WinLeft-2;
+}
+
+function LayoutGeneral(float Edge)
+{
+  local UWindowWindow Child;
+  SyncGeneral();
+  if (Edge<=0 || LastContentRight==Edge || OverlayStatus==None) return;
+  LastContentRight=Edge;
+  for(Child=LastChildWindow;Child!=None;Child=Child.PrevSiblingWindow)
+    if (UWindowCheckbox(Child)!=None || UWindowComboControl(Child)!=None || UMenuLabelControl(Child)!=None)
+    {
+      Child.WinLeft=10;
+      Child.WinWidth=Edge-10;
+    }
+  LayoutBinding(HotKeyMenu,HotKeyBind,HotKeyButton,Edge);
+  LayoutBinding(CompareKeyMenu,CompareKeyBind,CompareKeyButton,Edge);
+  LayoutBinding(MVPKeyMenu,MVPKeyBind,MVPKeyButton,Edge);
+  LayoutBinding(PlayerCamKeyMenu,PlayerCamKeyBind,PlayerCamKeyButton,Edge);
+  LayoutBinding(ViewToggleKeyMenu,ViewToggleKeyBind,ViewToggleKeyButton,Edge);
+  OverlayButton.WinLeft=10;
+  OverlayButton.WinWidth=Edge-10;
+}
+
 function Created()
 {
   local int CurY;
@@ -76,7 +109,7 @@ function Created()
   GeneralOptions = UMenuLabelControl(CreateControl(Class'UMenuLabelControl',10.0, CurY, 225.0, 1.0));
   GeneralOptions.SetText ("Appearance");
   GeneralOptions.SetFont (F_Bold);
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // item timer on/off //
   ItemTimer = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -85,7 +118,7 @@ function Created()
   ItemTimer.SetFont (F_Normal);
   ItemTimer.bChecked = class'OverlaySettings'.default.bShowItemTimer;
   ItemTimer.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // HP and armor on/off //
   HealthArmor = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -94,7 +127,7 @@ function Created()
   HealthArmor.SetFont (F_Normal);
   HealthArmor.bChecked = class'OverlaySettings'.default.bShowHealthArmor;
   HealthArmor.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // FC name on/off //
   FC_Info = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -103,7 +136,7 @@ function Created()
   FC_Info.SetFont (F_Normal);
   FC_Info.bChecked = class'OverlaySettings'.default.bFC_Info;
   FC_Info.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // effects for stolen flag //
   FlagEffects = UWindowComboControl(CreateControl(class'UWindowComboControl', 10.0, CurY, 225.0, 50.0));
@@ -116,7 +149,7 @@ function Created()
   FlagEffects.SetSelectedIndex (class'OverlaySettings'.default.iFlagEffects);
   FlagEffects.EditBoxWidth = 60;
   FlagEffects.bCanEdit = false;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // font size for chat //
   FontSizeChat = UWindowComboControl(CreateControl(class'UWindowComboControl', 10.0, CurY, 225.0, 50.0));
@@ -129,7 +162,7 @@ function Created()
   FontSizeChat.SetSelectedIndex (class'OverlaySettings'.default.iFontSizeChat);
   FontSizeChat.EditBoxWidth = 60;
   FontSizeChat.bCanEdit = false;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // font size for kill feed //
   FontSizeKF = UWindowComboControl(CreateControl(class'UWindowComboControl', 10.0, CurY, 225.0, 50.0));
@@ -142,7 +175,7 @@ function Created()
   FontSizeKF.SetSelectedIndex (class'OverlaySettings'.default.iFontSizeKF);
   FontSizeKF.EditBoxWidth = 60;
   FontSizeKF.bCanEdit = false;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // custom messages for kill feed //
   MsgLengthKF = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -157,7 +190,7 @@ function Created()
   BehaviourOptions = UMenuLabelControl(CreateControl(Class'UMenuLabelControl',10.0, CurY, 225.0, 1.0));
   BehaviourOptions.SetText ("Behaviour");
   BehaviourOptions.SetFont (F_Bold);
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // easy switching from free cam to player view //
   EasySwitch = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -166,7 +199,7 @@ function Created()
   EasySwitch.SetFont (F_Normal);
   EasySwitch.bChecked = class'OverlaySettings'.default.bEasySwitch;
   EasySwitch.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // auto turn cam in 3rd person view //
   AutoAdjustCam = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -175,20 +208,20 @@ function Created()
   AutoAdjustCam.SetFont (F_Normal);
   AutoAdjustCam.bChecked = class'OverlaySettings'.default.bAutoAdjustCam;
   AutoAdjustCam.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // delay for auto view //
   AutoAdjustCamDelay = UWindowComboControl(CreateControl(class'UWindowComboControl', 10.0, CurY, 225.0, 50.0));
-  AutoAdjustCamDelay.SetText ("Delay for auto turn 3rd person cam");
+  AutoAdjustCamDelay.SetText ("Auto turn delay");
   AutoAdjustCamDelay.SetHelpText ("");
   AutoAdjustCamDelay.SetFont (F_Normal);
   AutoAdjustCamDelay.AddItem ("1s");
   AutoAdjustCamDelay.AddItem ("3s");
   AutoAdjustCamDelay.AddItem ("5s");
   AutoAdjustCamDelay.SetSelectedIndex (class'OverlaySettings'.default.iAutoAdjustCamDelay);
-  AutoAdjustCamDelay.EditBoxWidth = 30;
+  AutoAdjustCamDelay.EditBoxWidth = 60;
   AutoAdjustCamDelay.bCanEdit = false;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // auto switch view to FC //
   AutoViewFC = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -197,7 +230,7 @@ function Created()
   AutoViewFC.SetFont (F_Normal);
   AutoViewFC.bChecked = class'OverlaySettings'.default.bAutoViewFC;
   AutoViewFC.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // hotkey //
   HotKeyMenu = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 10.0, CurY + 2, 180.0, 1.0));
@@ -218,7 +251,7 @@ function Created()
   HotKeyBind = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 180.0, CurY + 2, 50.0 + 5.0, 1.0));
   HotKeyBind.SetText("");
   HotKeyBind.SetFont(1);
-  Cury = Cury + 24;
+  Cury = Cury + 26;
 
   // Unreal Arena player compare hotkey //
   CompareKeyMenu = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 10.0, CurY + 2, 180.0, 1.0));
@@ -239,7 +272,7 @@ function Created()
   CompareKeyBind = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 180.0, CurY + 2, 50.0 + 5.0, 1.0));
   CompareKeyBind.SetText("");
   CompareKeyBind.SetFont(1);
-  Cury = Cury + 24;
+  Cury = Cury + 26;
 
   // MVP Focus hotkey //
   MVPKeyMenu = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 10.0, CurY + 2, 180.0, 1.0));
@@ -260,7 +293,7 @@ function Created()
   MVPKeyBind = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 180.0, CurY + 2, 55.0, 1.0));
   MVPKeyBind.SetText("");
   MVPKeyBind.SetFont(1);
-  Cury = Cury + 24;
+  Cury = Cury + 26;
 
   // Unreal Arena experimental first-person Player Cam hotkey //
   PlayerCamKeyMenu = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 10.0, CurY + 2, 180.0, 1.0));
@@ -281,7 +314,7 @@ function Created()
   PlayerCamKeyBind = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 180.0, CurY + 2, 55.0, 1.0));
   PlayerCamKeyBind.SetText("");
   PlayerCamKeyBind.SetFont(1);
-  Cury = Cury + 24;
+  Cury = Cury + 26;
 
   ViewToggleKeyMenu = UMenuLabelControl(CreateControl(class'UMenuLabelControl', 10.0, CurY + 2, 180.0, 1.0));
   ViewToggleKeyMenu.SetText("View toggle key");
@@ -307,7 +340,7 @@ function Created()
   ScoreBoard = UMenuLabelControl(CreateControl(Class'UMenuLabelControl',10.0, CurY, 225.0, 1.0));
   ScoreBoard.SetText ("On-screen Score Board");
   ScoreBoard.SetFont (F_Bold);
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // score board on/off //
   ScoreBoardState = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -316,16 +349,16 @@ function Created()
   ScoreBoardState.SetFont (F_Normal);
   ScoreBoardState.bChecked = class'OverlaySettings'.default.bScoreBoardState;
   ScoreBoardState.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // display accuracy on/off //
   ShowAccuracy = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
   ShowAccuracy.SetText("Show accuracy info");
-  ShowAccuracy.SetHelpText("");
+  ShowAccuracy.SetHelpText("Show the followed player's weapon accuracy when the server supplies it and space permits.");
   ShowAccuracy.SetFont (F_Normal);
   ShowAccuracy.bChecked = class'OverlaySettings'.default.bShowAccuracy;
   ShowAccuracy.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // effects for player with amp //
   AmpEffects = UWindowComboControl(CreateControl(class'UWindowComboControl', 10.0, CurY, 225.0, 50.0));
@@ -336,9 +369,9 @@ function Created()
   AmpEffects.AddItem ("Min");
   AmpEffects.AddItem ("Max");
   AmpEffects.SetSelectedIndex (class'OverlaySettings'.default.iAmpEffects);
-  AmpEffects.EditBoxWidth = 40;
+  AmpEffects.EditBoxWidth = 60;
   AmpEffects.bCanEdit = false;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // high contrast mode on/off //
   HighContrastMode = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -347,7 +380,7 @@ function Created()
   HighContrastMode.SetFont (F_Normal);
   HighContrastMode.bChecked = class'OverlaySettings'.default.bHighContrastMode;
   HighContrastMode.bDisabled = true;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // show player # on/off //
   PlayerNumbers = UWindowCheckbox(CreateControl(class'UWindowCheckbox', 10.0, CurY, 225.0, 1.0));
@@ -359,31 +392,31 @@ function Created()
   Cury = Cury + 16;
 
   Line = UMenuLabelControl(CreateControl(Class'UMenuLabelControl', 10.0, Cury, 225.0, 1.0));
-  Line.SetText ("____________________________________________");
+  Line.SetText ("________________________________");
   Line.Align = TA_Center;
   Line.SetFont (F_Normal);
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // overlay control //
   OverlayControl = UMenuLabelControl(CreateControl(Class'UMenuLabelControl',0.0, CurY, 240.0, 1.0));
   OverlayControl.SetText ("Overlay Control");
   OverlayControl.Align = TA_Center;
   OverlayControl.SetFont (F_Bold);
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // button //
   OverlayButton = UWindowSmallButton(CreateWindow(class'UWindowSmallButton',35.0 , CurY, 175.0, 18.0));
   OverlayButton.SetText( "..." );
   OverlayButton.SetFont (F_Normal);
   OverlayButton.NotifyWindow = Self;
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   // status info //
   OverlayStatus = UMenuLabelControl(CreateControl(Class'UMenuLabelControl',10.0, CurY, 225.0, 1.0));
   OverlayStatus.SetText ("Status:");
   OverlayStatus.Align = TA_Center;
   OverlayStatus.SetFont (F_Normal);
-  Cury = Cury + 20;
+  Cury = Cury + 22;
 
   for(Child = LastChildWindow;Child != None; Child = Child.PrevSiblingWindow)
   Child.bAcceptsFocus=False;
@@ -394,8 +427,9 @@ function Created()
   // Content dimensions used by UWindowScrollingDialogClient.  Keep the
   // full options page at its natural height and let the parent provide
   // a vertical scrollbar whenever the visible tab is shorter.
-  DesiredWidth = 225;
+  DesiredWidth = 0;
   DesiredHeight = CurY + 16;
+  SyncGeneral(true);
 }
 
 
@@ -712,6 +746,7 @@ function loadHUD()
   }
   else
   {
+    class'StreamTravel'.static.Arm(root.getplayerowner(),false);
     advResetToDefaultDeathMsg();
     OHUD.OS.Destroy();
     OHUD.Destroy();
@@ -728,10 +763,71 @@ function SaveToConfig()
  }
 }
 
+// Synchronize before input arrives. A first checkbox change must never
+// be overwritten by loading the previous settings inside its notification.
+function SyncGeneral(optional bool ForceRefresh)
+{
+  local OverlayHUD Current;
+  if (OverlayStatus==None || Root==None || Root.GetPlayerOwner()==None) return;
+  Current=OverlayHUD(Root.GetPlayerOwner().myHUD);
+  if (!ForceRefresh && Current==OHUD) return;
+  OHUD=Current;
+  Syncing=true;
+    if (OHUD!=None)
+    {
+      OverlayButton.SetText("Stop");
+      OverlayStatus.SetText("Status: ACTIVE");
+      ItemTimer.bChecked = class'OverlaySettings'.default.bShowItemTimer;
+      ItemTimer.bDisabled = false;
+      HealthArmor.bChecked = class'OverlaySettings'.default.bShowHealthArmor;
+      HealthArmor.bDisabled = false;
+      FC_Info.bChecked = class'OverlaySettings'.default.bFC_Info;
+      FC_Info.bDisabled = false;
+      FontSizeChat.SetSelectedIndex(class'OverlaySettings'.default.iFontSizeChat);
+      FontSizeKF.SetSelectedIndex(class'OverlaySettings'.default.iFontSizeKF);
+      MsgLengthKF.bChecked = class'OverlaySettings'.default.bMsgLengthKF;
+      MsgLengthKF.bDisabled = false;
+      ScoreBoardState.bChecked = class'OverlaySettings'.default.bScoreBoardState;
+      ScoreBoardState.bDisabled = false;
+      ShowAccuracy.bChecked = class'OverlaySettings'.default.bShowAccuracy;
+      ShowAccuracy.bDisabled = false;
+      FlagEffects.SetSelectedIndex(class'OverlaySettings'.default.iFlagEffects);
+      AmpEffects.SetSelectedIndex(class'OverlaySettings'.default.iAmpEffects);
+      HighContrastMode.bChecked = class'OverlaySettings'.default.bHighContrastMode;
+      HighContrastMode.bDisabled = false;
+      PlayerNumbers.bChecked = class'OverlaySettings'.default.bPlayerNumbers;
+      PlayerNumbers.bDisabled = false;
+      EasySwitch.bChecked = class'OverlaySettings'.default.bEasySwitch;
+      EasySwitch.bDisabled = false;
+      AutoAdjustCam.bChecked = class'OverlaySettings'.default.bAutoAdjustCam;
+      AutoAdjustCam.bDisabled = false;
+      AutoAdjustCamDelay.SetSelectedIndex(class'OverlaySettings'.default.iAutoAdjustCamDelay);
+      AutoViewFC.bChecked = class'OverlaySettings'.default.bAutoViewFC;
+      AutoViewFC.bDisabled = false;
+    }
+    else
+    {
+      OverlayButton.SetText("Start");
+      OverlayStatus.SetText("Status: INACTIVE");
+      ItemTimer.bDisabled = true;
+      HealthArmor.bDisabled = true;
+      FC_Info.bDisabled = true;
+      MsgLengthKF.bDisabled = true;
+      ShowAccuracy.bDisabled = true;
+      HighContrastMode.bDisabled = true;
+      PlayerNumbers.bDisabled = true;
+      EasySwitch.bDisabled = true;
+      AutoAdjustCam.bDisabled = true;
+      AutoViewFC.bDisabled = true;
+    }
+
+  Syncing=false;
+}
+
 function Notify(UWindowDialogControl C, byte E)
 {
   Super.Notify( C, E );
-  if (OverlayStatus == none)
+  if (Syncing || OverlayStatus == none)
   return;
 
   if ( OHUD != None)
@@ -748,6 +844,7 @@ function Notify(UWindowDialogControl C, byte E)
       {
         case OverlayButton:
           loadHUD();
+          SyncGeneral(true);
         break;
 
         case HotKeyButton:
@@ -898,53 +995,6 @@ function Notify(UWindowDialogControl C, byte E)
   }
   else
   {
-    if (root.getplayerowner().myHUD.IsA('OverlayHUD'))
-    {
-      OHUD = OverlayHUD(root.getplayerowner().myHUD);
-      OverlayStatus.SetText("Status: ACTIVE");
-      ItemTimer.bChecked = class'OverlaySettings'.default.bShowItemTimer;
-      ItemTimer.bDisabled = false;
-      HealthArmor.bChecked = class'OverlaySettings'.default.bShowHealthArmor;
-      HealthArmor.bDisabled = false;
-      FC_Info.bChecked = class'OverlaySettings'.default.bFC_Info;
-      FC_Info.bDisabled = false;
-      FontSizeChat.SetSelectedIndex(class'OverlaySettings'.default.iFontSizeChat);
-      FontSizeKF.SetSelectedIndex(class'OverlaySettings'.default.iFontSizeKF);
-      MsgLengthKF.bChecked = class'OverlaySettings'.default.bMsgLengthKF;
-      MsgLengthKF.bDisabled = false;
-      ScoreBoardState.bChecked = class'OverlaySettings'.default.bScoreBoardState;
-      ScoreBoardState.bDisabled = false;
-      ShowAccuracy.bChecked = class'OverlaySettings'.default.bShowAccuracy;
-      ShowAccuracy.bDisabled = false;
-      FlagEffects.SetSelectedIndex(class'OverlaySettings'.default.iFlagEffects);
-      AmpEffects.SetSelectedIndex(class'OverlaySettings'.default.iAmpEffects);
-      HighContrastMode.bChecked = class'OverlaySettings'.default.bHighContrastMode;
-      HighContrastMode.bDisabled = false;
-      PlayerNumbers.bChecked = class'OverlaySettings'.default.bPlayerNumbers;
-      PlayerNumbers.bDisabled = false;
-      EasySwitch.bChecked = class'OverlaySettings'.default.bEasySwitch;
-      EasySwitch.bDisabled = false;
-      AutoAdjustCam.bChecked = class'OverlaySettings'.default.bAutoAdjustCam;
-      AutoAdjustCam.bDisabled = false;
-      AutoAdjustCamDelay.SetSelectedIndex(class'OverlaySettings'.default.iAutoAdjustCamDelay);
-      AutoViewFC.bChecked = class'OverlaySettings'.default.bAutoViewFC;
-      AutoViewFC.bDisabled = false;
-    }
-    else
-    {
-      OverlayStatus.SetText("Status: INACTIVE");
-      ItemTimer.bDisabled = true;
-      HealthArmor.bDisabled = true;
-      FC_Info.bDisabled = true;
-      MsgLengthKF.bDisabled = true;
-      ShowAccuracy.bDisabled = true;
-      HighContrastMode.bDisabled = true;
-      PlayerNumbers.bDisabled = true;
-      EasySwitch.bDisabled = true;
-      AutoAdjustCam.bDisabled = true;
-      AutoViewFC.bDisabled = true;
-    }
-
   switch(E)
   {
     case DE_Click:
@@ -952,6 +1002,7 @@ function Notify(UWindowDialogControl C, byte E)
       {
         case OverlayButton:
           loadHUD();
+          SyncGeneral(true);
         break;
 
         case HotKeyButton:

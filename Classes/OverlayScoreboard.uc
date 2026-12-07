@@ -388,7 +388,8 @@ function DrawTeamPanel(Canvas Canvas, byte Team, float StartX, float StartY, flo
   local int j, PlayerCount;
   local float CurY, RowHeight, PanelWidth;
   local float NameX, CapsX, GrabsX, FCKillsX, CoversX, SealsX, FragsX, EffX;
-  local float TextW, TextH, HeaderTextY, RowTextY;
+  local float TextW, TextH, HeaderTextY, RowTextY, MarkerStep, NameInset;
+  local int Stripe;
   local PlayerStats CurrentPlayer;
   local bool bSpectated;
 
@@ -485,7 +486,7 @@ function DrawTeamPanel(Canvas Canvas, byte Team, float StartX, float StartY, flo
     bSpectated = false;
     if (OH.PawnOwner != none && OH.PlayerOwner != none && OH.PawnOwner != OH.PlayerOwner &&
         OH.PawnOwner.PlayerReplicationInfo != none &&
-        CurrentPlayer.PlayerName == OH.PawnOwner.PlayerReplicationInfo.PlayerName)
+        CurrentPlayer.PRI == OH.PawnOwner.PlayerReplicationInfo)
     bSpectated = true;
 
     // Mostly neutral rows: much less screen tint, while keeping subtle zebra separation.
@@ -506,7 +507,10 @@ function DrawTeamPanel(Canvas Canvas, byte Team, float StartX, float StartY, flo
     }
 
     if (bSpectated)
-    Canvas.DrawColor = SetColor(28,31,38);
+    {
+      Canvas.Style = ERenderStyle.STY_Normal;
+      Canvas.DrawColor = SetColor(67,51,27);
+    }
 
     Canvas.SetPos(StartX, CurY);
     Canvas.DrawRect(Texture'white_1x1', PanelWidth, RowHeight);
@@ -520,7 +524,7 @@ function DrawTeamPanel(Canvas Canvas, byte Team, float StartX, float StartY, flo
     Canvas.SetPos(StartX, CurY);
     Canvas.DrawRect(Texture'white_1x1', 2 * ResScale, RowHeight);
 
-    // Spectated player: bright neutral/gold marker, readable without a large filled row.
+    // Keep the gold edge visible even when player numbers are enabled.
     if (bSpectated)
     {
       Canvas.DrawColor = SetColor(218,174,70);
@@ -560,7 +564,18 @@ function DrawTeamPanel(Canvas Canvas, byte Team, float StartX, float StartY, flo
     Canvas.DrawColor = SetColor(236,198,104);
     else
     Canvas.DrawColor = SetColor(232,235,240);
-    DrawTextLeft(Canvas, shortenName(CurrentPlayer.PlayerName, 24, 176 * ResScale), NameX, RowTextY, false, true);
+    NameInset = 0;
+    if (bSpectated)
+    {
+      MarkerStep = FMax(1, int(2 * ResScale + 0.5));
+      for (Stripe = 0; Stripe < 4; Stripe++)
+      {
+        Canvas.SetPos(NameX + Stripe * MarkerStep, CurY + (RowHeight - (7 - 2*Stripe)*MarkerStep)*0.5);
+        Canvas.DrawRect(Texture'white_1x1', MarkerStep, (7 - 2*Stripe)*MarkerStep);
+      }
+      NameInset = 6 * MarkerStep;
+    }
+    DrawTextLeft(Canvas, shortenName(CurrentPlayer.PlayerName, 24, 176 * ResScale - NameInset), NameX + NameInset, RowTextY, false, true);
 
     // Compact state badges get their own lane between player number and name.
     // FC uses the enemy flag color and AMP uses purple, with enough breathing room to stay distinct from the nick.

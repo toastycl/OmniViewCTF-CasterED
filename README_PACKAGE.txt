@@ -1,8 +1,8 @@
-OmniViewCTF - Caster Edition v2.2
+OmniViewCTF - Caster Edition v2.3
 ====================================
 
 Edit by ToastyCL
-Released: 25 October 2026
+Build date: 7 December 2026
 
 ABOUT
 -----
@@ -10,39 +10,32 @@ OmniViewCTF - Caster Edition is a broadcast-oriented spectator HUD for Unreal To
 
 This package focuses on a cleaner caster layout, compact SmartCTF statistics, item timers, Player Cam, comparison tools, and improved spectator controls.
 
-WHAT'S NEW IN v2.2
-------------------
-- Current weapon shown in the Spectating bar
-- Live ammunition count when applicable
-- Compact " | " separator between player and weapon information
-- Ammo omitted for Impact Hammer, Translocator and Super Shock Rifle
-- Automatic trimming for long player / weapon names
-- Frameless Player Cam
-- Team-colored player name inside Player Cam
-- Smaller centered Player Cam crosshair
-- Configurable View toggle key for BehindView 0 / 1
-- Better lower HUD spacing and vertical centering
-- Refined spectator bar and timer size
-- Jump Boots display:
-    Boots
-    Boots 3 / Boots 2 / Boots 1 when charge is available
-- Chat moved below RED scoreboard
-- Kill feed below BLUE scoreboard
-- Dedicated Say: typing row to avoid chat overlap
-- Scoreboard supports more than five players per team
-- Internal team capacity increased to 16 players per side
-- FK replaces FCK
-- Cleaner RED / BLUE headers
+Tournament broadcasts in v2.3
 
-INSTALLATION
-------------
-Copy these files into your UnrealTournament\System folder:
+In Stream Settings, enable Show tournament series, enter a title, both team names and up to five unique map filenames, then select Apply. For example, Pace and CTF-Pace.unr match the same map. Include edition suffixes such as Bleak-CE100. Keep the same team colors throughout the series.
 
-- OmniViewCTF_CasterED.u
-- OmniViewCTF_CasterED.int
-- OmniViewCTF_CasterED.ini
+Each map row shows flag captures. The header counts maps won. Keep the spectator HUD active through the end of each map to record its result. Results are saved locally and follow the map when you reorder the list. Review held lets you confirm an interrupted result. If a BO3 ends 2–0, remove the unplayed map and apply the edit to finish the series.
 
-Then start Unreal Tournament.
+The scoreboard marks the player on camera with a pointer and an amber row. The kill feed can color each player by team. The compact series panel shares the lower HUD with Last cap and MVP. In Free Spect, floating player names give the AMP and BELT panels room.
+
+With General → Show accuracy info enabled, the spectator bar can show the observed player's hit percentage for the equipped weapon, accumulated over the current map. The indicator appears when the server supplies a reading and the bar has room.
+
+Installation and optional server features
+
+Close UT and copy the contents of the release ZIP's System/ folder to the caster's UnrealTournament/System/. On upgrade, keep your existing .ini to preserve your settings. Open Mod → OmniViewCTF - Caster Edition → Start.
+
+Server administrators can install the following features independently. Their compiled packages are in OptionalServer/System/ in the release ZIP. Copy the selected package to the server's System/ folder and restart the server after configuring it.
+
+- Weapon accuracy requires an existing UTSAccuBeta4_2 installation. Under [Engine.GameEngine], enable the following entries once.
+
+ServerPackages=UTSAccuBeta4_2
+ServerActors=UTSAccuBeta4_2.UTSDamageMut
+ServerPackages=OVAccuracy
+ServerActors=OVAccuracy.OVAccuracyRelay
+
+
+- Confirmed headshots require ServerPackages=OVHeadshots in the same section and OVHeadshots.OVHeadshotRelay in the startup mutator list. If the server uses a download redirect, distribute the matching client-downloadable packages there.
+- Custom Unreal Arena AMP timer uses ServerActors=OVAmpTimer.OVAmpTimerActor in the same section on servers running UAAmplifier. This keeps the map pickup visible to the caster throughout its respawn. Servers with the stock AMP already use the regular item timer.
 
 STARTING THE MOD
 ----------------

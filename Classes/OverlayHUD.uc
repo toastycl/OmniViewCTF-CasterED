@@ -9,18 +9,18 @@ class OverlayHUD extends ChallengeCTFHUD;
 #exec TEXTURE IMPORT FILE=Textures\boots_icon.pcx NAME=boots_icon MIPS=Off FLAGS=2
 #exec TEXTURE IMPORT FILE=Textures\invis_icon.pcx NAME=invis_icon MIPS=Off FLAGS=2
 #exec TEXTURE IMPORT FILE=Textures\timer_checkmark_icon.pcx NAME=timer_checkmark_icon MIPS=Off FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumZero.pcx GROUP="Icons" NAME=NumZero MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumOne.PCX GROUP="Icons" NAME=NumOne MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumTwo.PCX GROUP="Icons" NAME=NumTwo MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumThree.PCX GROUP="Icons" NAME=NumThree MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumFour.PCX GROUP="Icons" NAME=NumFour MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumFive.PCX GROUP="Icons" NAME=NumFive MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumSix.PCX GROUP="Icons" NAME=NumSix MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumSeven.PCX GROUP="Icons" NAME=NumSeven MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumEight.PCX GROUP="Icons" NAME=NumEight MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumNine.PCX GROUP="Icons" NAME=NumNine MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumDash.PCX GROUP="Icons" NAME=NumDash MIPS=OFF FLAGS=2
-#exec TEXTURE IMPORT FILE=TEXTURES\NumSimc.PCX GROUP="Icons" NAME=NumSimc MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumZero.pcx GROUP="Icons" NAME=NumZero MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumOne.pcx GROUP="Icons" NAME=NumOne MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumTwo.pcx GROUP="Icons" NAME=NumTwo MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumThree.pcx GROUP="Icons" NAME=NumThree MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumFour.pcx GROUP="Icons" NAME=NumFour MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumFive.pcx GROUP="Icons" NAME=NumFive MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumSix.pcx GROUP="Icons" NAME=NumSix MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumSeven.pcx GROUP="Icons" NAME=NumSeven MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumEight.pcx GROUP="Icons" NAME=NumEight MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumNine.pcx GROUP="Icons" NAME=NumNine MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumDash.pcx GROUP="Icons" NAME=NumDash MIPS=OFF FLAGS=2
+#exec TEXTURE IMPORT FILE=Textures\NumSimc.pcx GROUP="Icons" NAME=NumSimc MIPS=OFF FLAGS=2
 
 var texture BigNums[10];
 
@@ -55,6 +55,16 @@ var TPowerupTime ptimes[10];
 var UDamage AMP;
 var UT_Shieldbelt BELT;
 var OverlayScoreboard OS;
+var ReplicationInfo AccuracyView;
+var float NextAccuracyLookup;
+struct FeedSnapshot
+{
+    var string First, Second, Pattern;
+    var byte TeamA, TeamB;
+};
+var FeedSnapshot FeedData[8];
+var bool TravelArmed, OwnFinal, SkipEnded;
+var int StreamLive, StreamRevision;
 var HUDLocalizedMessage KillMessageQueue[KILLFEED_LINES];
 var HUDLocalizedMessage ChatMessageQueue[4];
 var Canvas CanvasX;
@@ -63,6 +73,14 @@ var int SavedScreen;
 
 // Unreal Arena v1.5 smart powerup tracking.
 var string UAAmpOwnerName, UABeltOwnerName;
+// Bounds of the panels painted this frame, in canvas pixels.
+struct HUDTextArea
+{
+  var float X, Y, W, H;
+};
+var HUDTextArea TextAreas[8];
+var int TextAreaCount;
+
 var string UAPickupNotice;
 var float UAPickupNoticeUntil;
 var bool bUAPowerupStateReady;
@@ -162,7 +180,7 @@ function Destroyed()
 
 simulated function PostNetBeginPlay()
 {
-  showovo();
+  if (!class'StreamTravel'.default.Restoring) showovo();
 }
 
 function ReportNewFlagCarrier(int ID, int CTFSwitch, PlayerReplicationInfo RelatedPRI)
@@ -343,10 +361,10 @@ exec function uatoggleview()
 
 exec function showovo()
 {
-  local OverlayConfig OC;
+  local OverlayConfigWindow OC;
   WindowConsole(PlayerPawn(Owner).Player.Console).bQuickKeyEnable = True;
   WindowConsole(PlayerPawn(Owner).Player.Console).LaunchUWindow();
-  OC = OverlayConfig(WindowConsole(PlayerPawn(Owner).Player.Console).Root.CreateWindow(class'OverlayConfigWindow',10,10,150,100));
+  OC = OverlayConfigWindow(WindowConsole(PlayerPawn(Owner).Player.Console).Root.CreateWindow(class'OverlayConfigWindow',10,10,150,100));
   OC.ShowWindow();
 }
 
@@ -572,6 +590,30 @@ simulated function SetIDColor( Canvas Canvas, int type )
   Canvas.DrawColor = TeamColor[IdentifyTarget.Team] * 0.333 * IdentifyFadeTime;
 }
 
+simulated function ReserveTextArea(float X, float Y, float W, float H)
+{
+  if (TextAreaCount >= ArrayCount(TextAreas) || W <= 0 || H <= 0) return;
+  TextAreas[TextAreaCount].X = X;
+  TextAreas[TextAreaCount].Y = Y;
+  TextAreas[TextAreaCount].W = W;
+  TextAreas[TextAreaCount].H = H;
+  TextAreaCount++;
+}
+
+// Move an overlapping line just above the panel, then check its new position.
+simulated function float ClearTextTop(float X, float Y, float W, float H)
+{
+  local int I;
+  for (I=0; I<TextAreaCount; I++)
+    if (X < TextAreas[I].X + TextAreas[I].W + 4 && X+W+4 > TextAreas[I].X
+        && Y < TextAreas[I].Y + TextAreas[I].H + 4 && Y+H+4 > TextAreas[I].Y)
+    {
+      Y = TextAreas[I].Y-H-4;
+      I = -1;
+    }
+  return Y;
+}
+
 simulated function bool DrawIdentifyInfo(canvas Canvas)
 {
   if ( !TraceIdentifyX())
@@ -592,6 +634,10 @@ simulated function DrawTwoColorID( canvas Canvas, string TitleString, string Val
   Canvas.Style = Style;
   Canvas.StrLen(ValueString, XL, YL);
   XOffset = Canvas.ClipX/2 - (XL)/2;
+  YL = FMax(1,YL);
+  YStart = int(ClearTextTop(XOffset,YStart,XL,YL));
+  if (YStart < 0) return;
+  ReserveTextArea(XOffset,YStart,XL,YL);
   Canvas.SetPos(XOffset, YStart);
   SetIDColor(Canvas,1);
   Canvas.DrawText(ValueString);
@@ -787,6 +833,11 @@ simulated function DrawUAPlayerNames(Canvas Canvas)
     if (DrawY > Canvas.ClipY - YL - 4)
       DrawY = Canvas.ClipY - YL - 4;
 
+    // A world tag must stay attached to its player. Hide it while the HUD
+    // occupies its projection, including the AMP stripe, FC line and shadow.
+    if (ClearTextTop(DrawX-1,DrawY-3,XL+2,YL+7) < DrawY-3)
+      continue;
+
     // Strong black outline/shadow to keep names readable over bright maps.
     Canvas.Style = ERenderStyle.STY_Normal;
     Canvas.DrawColor = SetColor(0, 0, 0);
@@ -887,6 +938,7 @@ simulated function PostRender( canvas Canvas )
   local float TempScale, TempValue, TempX,TempY;
   local int xo;
   local int Offsets[8];
+  local float CapX, CapY, CapW, CapH;
   local float CalcDist, CalcSpeed;
   local float blinkblink;
   local float ResScale, OBSOffset;
@@ -909,8 +961,10 @@ simulated function PostRender( canvas Canvas )
       else if ( class'OverlaySettings'.default.iOBSOffset == 3 )
     OBSOffset = 75;
 
+  TextAreaCount = 0;
   Super(HUD).PostRender( Canvas );
 
+  PollSeries();
   HUDSetup(canvas);
 
 // make sure player exists //
@@ -1001,9 +1055,7 @@ simulated function PostRender( canvas Canvas )
   if ( (PlayerOwner.ProgressTimeOut > Level.TimeSeconds) && !bHideCenterMessages )
   DisplayProgressMessage(Canvas); //
 
-// Display Identification Info
-  if ( PawnOwner == PlayerOwner )
-  DrawIdentifyInfo(Canvas);
+
 
 // crosshair and weapons postrender //
   if ( !PlayerOwner.bBehindView && (PawnOwner.Weapon != None) && (Level.LevelAction == LEVACT_None) )
@@ -1069,6 +1121,7 @@ simulated function PostRender( canvas Canvas )
     Canvas.DrawColor = SetColor(4, 4, 4);
     Canvas.Style = ERenderStyle.STY_Translucent;
 
+    if (Flag == None) continue;
     if (Flag.bHome)
     {
       if (i == 0 )
@@ -1287,8 +1340,7 @@ simulated function PostRender( canvas Canvas )
   else
   DrawTime(Canvas, Canvas.ClipX * 0.5 - 128 * 0.5 * Scale, (32 + OBSOffset * ResScale) * Scale, i, 1.75 * Scale);
 
-  // Compact match context: only the most recent capture scorer.
-  DrawUALastCapture(Canvas);
+  UpdateUAPowerupOwnership();
 
   // Temporary player-vs-player comparison overlay.
   DrawUAPlayerCompare(Canvas);
@@ -1304,9 +1356,6 @@ simulated function PostRender( canvas Canvas )
     DrawArmor(Canvas);
   }
 
-  // UA smart powerup ownership. Keep the compact ownership line only;
-  // pickup pop-up notifications were intentionally removed for a cleaner broadcast HUD.
-  UpdateUAPowerupOwnership();
 
   // UA spectator status bar: Free Spect vs following a player.
   if ( PlayerOwner.PlayerReplicationInfo.bIsSpectator )
@@ -1321,6 +1370,10 @@ simulated function PostRender( canvas Canvas )
     DrawUAPowerupOwners(Canvas);
     DrawItemTimer(canvas);
   }
+
+  // Reserve the actual capture/MVP block before placing the tournament table.
+  DrawUALastCapture(Canvas, CapX, CapY, CapW, CapH);
+  DrawSeries(Canvas, CapX, CapY, CapW, CapH);
 
 // draw name of flag holder on top //
   if ( class'OverlaySettings'.default.bFC_Info && !IsInWarmup() )
@@ -1363,6 +1416,7 @@ simulated function PostRender( canvas Canvas )
   }
 
   // Unreal Arena broadcast additions. The original OmniView layout remains untouched.
+  if (PawnOwner == PlayerOwner) DrawIdentifyInfo(Canvas);
   DrawUAPlayerNames(Canvas);
   DrawUnrealArenaBrand(Canvas);
 }
@@ -1424,6 +1478,7 @@ simulated function DrawTimeDigit(Canvas Canvas, int d, int Step, float UpScale, 
 function Timer()
 {
   local int i,j;
+  PollSeries();
   Super.Timer();
 
 
@@ -1470,6 +1525,7 @@ function Timer()
         if ( KillMessageQueue[j].Message != None )
         {
           CopyMessage(KillMessageQueue[i],KillMessageQueue[j]);
+          FeedData[i]=FeedData[j];
           ClearMessage(KillMessageQueue[j]);
           break;
         }
@@ -1600,7 +1656,7 @@ simulated function LocalizedMessage( class<LocalMessage> Message, optional int S
 
         else
         {
-          if (RelatedPRI_1 != none && RelatedPRI_2 != none && OptionalObject != none )
+          if (RelatedPRI_1 != none && RelatedPRI_2 != none && class<Weapon>(OptionalObject) != none )
           {
             Class<Weapon>(OptionalObject).Default.DeathMessage=returnDeathMessage(OptionalObject);
             KillMessageQueue[i].StringMessage = Message.Static.GetString(Switch, RelatedPRI_1, RelatedPRI_2, OptionalObject);
@@ -1608,12 +1664,13 @@ simulated function LocalizedMessage( class<LocalMessage> Message, optional int S
           else
           KillMessageQueue[i].StringMessage = Message.Static.GetString(Switch, RelatedPRI_1, RelatedPRI_2, OptionalObject);
         }
+        Snapshot(i,RelatedPRI_1,RelatedPRI_2);
         return;
       }
     }
 // No empty slots.  Force a message out //
     for (i=0; i<KILLFEED_LINES-1; i++)
-      CopyMessage(KillMessageQueue[i], KillMessageQueue[i+1]);
+      { CopyMessage(KillMessageQueue[i],KillMessageQueue[i+1]); FeedData[i]=FeedData[i+1]; }
       KillMessageQueue[KILLFEED_LINES-1].Message = Message;
 	  KillMessageQueue[KILLFEED_LINES-1].Switch = Switch;
 	  KillMessageQueue[KILLFEED_LINES-1].RelatedPRI = RelatedPRI_1;
@@ -1625,7 +1682,7 @@ simulated function LocalizedMessage( class<LocalMessage> Message, optional int S
 
       else
       {
-        if (RelatedPRI_1 != none && RelatedPRI_2 != none && OptionalObject != none )
+        if (RelatedPRI_1 != none && RelatedPRI_2 != none && class<Weapon>(OptionalObject) != none )
         {
           Class<Weapon>(OptionalObject).Default.DeathMessage=returnDeathMessage(OptionalObject);
           KillMessageQueue[i].StringMessage = Message.Static.GetString(Switch, RelatedPRI_1, RelatedPRI_2, OptionalObject);
@@ -1633,7 +1690,8 @@ simulated function LocalizedMessage( class<LocalMessage> Message, optional int S
         else
         KillMessageQueue[i].StringMessage = Message.Static.GetString(Switch, RelatedPRI_1, RelatedPRI_2, OptionalObject);
       }
-      return;
+      Snapshot(i,RelatedPRI_1,RelatedPRI_2);
+        return;
     }
   }
 
@@ -1787,12 +1845,13 @@ simulated function Message( PlayerReplicationInfo PRI, coerce string Msg, name M
           KillMessageQueue[i].StringMessage = Msg$MessageClass;
           else
           KillMessageQueue[i].StringMessage = MessageClass.Static.AssembleString(self,0,PRI,Msg);
+        Snapshot(i,PRI,None);
         return;
 		}
 	}
 // No empty slots.  Force a message out //
 	for (i=0; i<KILLFEED_LINES-1; i++)
-    CopyMessage(KillMessageQueue[i],KillMessageQueue[i+1]);
+    { CopyMessage(KillMessageQueue[i],KillMessageQueue[i+1]); FeedData[i]=FeedData[i+1]; }
     KillMessageQueue[KILLFEED_LINES-1].Message = MessageClass;
 	KillMessageQueue[KILLFEED_LINES-1].Switch = 0;
 	KillMessageQueue[KILLFEED_LINES-1].RelatedPRI = PRI;
@@ -1803,6 +1862,7 @@ simulated function Message( PlayerReplicationInfo PRI, coerce string Msg, name M
 	KillMessageQueue[KILLFEED_LINES-1].StringMessage = Msg;
 	else
 	KillMessageQueue[KILLFEED_LINES-1].StringMessage = MessageClass.Static.AssembleString(self,0,PRI,Msg);
+        Snapshot(KILLFEED_LINES-1,PRI,None);
   }
 }
 
@@ -1862,6 +1922,228 @@ simulated function DrawTypingPrompt(Canvas Canvas, Console TypingConsole)
   Canvas.SetClip(OldClipX, OldClipY);
 }
 
+function PollSeries()
+{
+    local PlayerPawn P;
+    local CTFReplicationInfo G;
+    local bool Ended;
+    P=PlayerPawn(Owner);
+    StreamLive=-1;
+    if(P==None || P.PlayerReplicationInfo==None || !P.PlayerReplicationInfo.bIsSpectator) return;
+    if(TravelArmed!=class'StreamSeries'.default.Enabled)
+    {
+        TravelArmed=class'StreamSeries'.default.Enabled;
+        class'StreamTravel'.static.Arm(P,TravelArmed);
+    }
+    if(!TravelArmed) return;
+    G=CTFReplicationInfo(P.GameReplicationInfo);
+    if(G==None || G.Teams[0]==None || G.Teams[1]==None) return;
+    StreamLive=class'StreamSeries'.static.Slot(Level);
+    if(StreamLive<0) return;
+    Ended=(G.GameEndedComments!="" || P.IsInState('GameEnded') || (Level.Game!=None && Level.Game.bGameEnded));
+    if(StreamRevision!=class'StreamSeries'.default.Revision)
+    {
+        StreamRevision=class'StreamSeries'.default.Revision;
+        OwnFinal=false;
+        SkipEnded=Ended;
+    }
+    if(!Ended) SkipEnded=false;
+    if(SkipEnded) { StreamLive=-1; return; }
+    if(class'StreamSeries'.default.Status[StreamLive]!=2 || OwnFinal)
+    {
+        class'StreamSeries'.static.Record(StreamLive,int(G.Teams[0].Score),int(G.Teams[1].Score),Ended,OwnFinal);
+        OwnFinal=Ended && class'StreamSeries'.default.Status[StreamLive]==2;
+    }
+    if(Ended) StreamLive=-1;
+}
+
+function color StreamInk(int Team)
+{
+    if(Team==0) return SetColor(238,82,84);
+    if(Team==1) return SetColor(102,166,255);
+    return SetColor(232,235,240);
+}
+function string FitStream(Canvas C,string S,float W)
+{
+    local float A,B;
+    C.TextSize(S,A,B);
+    if(A<=W) return S;
+    while(Len(S)>0)
+    {
+        S=Left(S,Len(S)-1);
+        C.TextSize(S$"..",A,B);
+        if(A<=W) return S$"..";
+    }
+    return "";
+}
+function StreamText(Canvas C,string S,float X,float Y,float W,float Align,color Ink)
+{
+    local float A,B;
+    S=FitStream(C,S,W);
+    C.TextSize(S,A,B);
+    C.DrawColor=Ink;
+    C.SetPos(X+(W-A)*Align,Y);
+    C.DrawTextClipped(S);
+}
+function StreamBox(Canvas C,float X,float Y,float W,float H,color Ink)
+{
+    C.DrawColor=Ink;
+    C.SetPos(X,Y);
+    C.DrawRect(Texture'white_1x1',W,H);
+}
+function DrawSeries(Canvas C, float CapX, float CapY, float CapW, float CapH)
+{
+    local int I,N,D,R,B;
+    local float X,Y,W,H,A,L,Col,MidW;
+    local string Title, LabelText, RS,BS;
+    local color Ink,OldColor,RedBg,BlueBg,RowBg;
+    local font OldFont;
+    local byte OldStyle;
+    if(!class'StreamSeries'.default.Enabled || PlayerOwner==None || !PlayerOwner.PlayerReplicationInfo.bIsSpectator || PlayerOwner.bShowMenu || PlayerOwner.bShowScores || bForceScores) return;
+    class'StreamSeries'.static.Tally(N,D,R,B);
+    if(N==0) return;
+    OldFont=C.Font; OldStyle=C.Style; OldColor=C.DrawColor;
+    C.Style=1;
+    C.Font=Font469_18b;
+    C.TextSize("Ag",A,L);
+    H=L+4;
+    W=FMin(C.ClipX-16,FMax(200,FMin(0.23*C.ClipX,18*H)));
+    Col=FMax(29,H*1.8);
+    MidW=Col*1.75;
+    X=C.ClipX-W-10;
+    if(class'StreamSeries'.default.OnLeft && !bUAPlayerCamActive && !bUAPlayerCamClosing) X=10;
+    Y=FMax(8,C.ClipY-FMax(105,C.ClipY*0.17)-(N+2)*H);
+    // Give the existing capture/MVP text priority, including its narrow-screen fallback.
+    if (CapW > 0 && X < CapX + CapW + 8 && X + W + 8 > CapX &&
+        Y < CapY + CapH + 8 && Y + (N+2)*H + 8 > CapY)
+        Y = FMax(0, CapY - 8 - (N+2)*H);
+    Y=FMax(0,ClearTextTop(X,Y,W,(N+2)*H));
+    ReserveTextArea(X,Y,W,(N+2)*H);
+    RedBg=SetColor(214,42,46); BlueBg=SetColor(48,112,232);
+    Title=class'StreamSeries'.default.Heading;
+    if(D==N) Title=FitStream(C,Title,W-6*H)$"  /  FINAL";
+    // Match compact scoreboard accents and the Free Spect charcoal base.
+    if(class'OverlaySettings'.default.bHighContrastMode) RowBg=SetColor(10,12,15);
+    else RowBg=SetColor(9,11,15);
+    StreamBox(C,X,Y,W,2*H,RowBg);
+    StreamBox(C,X,Y,W*0.5,2,RedBg);
+    StreamBox(C,X+W*0.5,Y,W*0.5,2,BlueBg);
+    StreamText(C,Title,X+6,Y+2,W-12,0.5,StreamInk(2));
+    Y+=H;
+    StreamBox(C,X,Y+H-1,W,1,SetColor(42,46,54));
+    StreamText(C,class'StreamSeries'.default.RedLabel,X+6,Y+2,(W-MidW)*0.5-8,0,StreamInk(0));
+    StreamText(C,string(R),X+(W-MidW)*0.5,Y+2,MidW*0.5-6,1,StreamInk(0));
+    StreamText(C,":",X+W*0.5-6,Y+2,12,0.5,StreamInk(2));
+    StreamText(C,string(B),X+W*0.5+6,Y+2,MidW*0.5-6,0,StreamInk(1));
+    StreamText(C,class'StreamSeries'.default.BlueLabel,X+(W+MidW)*0.5,Y+2,(W-MidW)*0.5-6,1,StreamInk(1));
+    for(I=0;I<5;I++)
+    {
+        if(class'StreamSeries'.default.Maps[I]=="") continue;
+        Y+=H;
+        LabelText=class'StreamSeries'.static.Key(class'StreamSeries'.default.Maps[I]);
+        Ink=StreamInk(2);
+        RS="-"; BS="-";
+        if(class'StreamSeries'.default.Status[I]>0)
+        {
+            RS=string(class'StreamSeries'.default.Reds[I]);
+            BS=string(class'StreamSeries'.default.Blues[I]);
+            if(class'StreamSeries'.default.Status[I]==1)
+            {
+                if(StreamLive==I) LabelText="[LIVE] "$LabelText;
+                else LabelText="[HOLD] "$LabelText;
+                if(StreamLive==I) Ink=SetColor(236,198,104);
+            }
+        }
+        if(I%2==0) RowBg=SetColor(13,15,19);
+        else RowBg=SetColor(8,10,13);
+        if(class'OverlaySettings'.default.bHighContrastMode)
+        {
+            if(I%2==0) RowBg=SetColor(14,14,14);
+            else RowBg=SetColor(8,8,8);
+        }
+        if(StreamLive==I && class'StreamSeries'.default.Status[I]==1) RowBg=SetColor(28,31,38);
+        StreamBox(C,X,Y,W,H,RowBg);
+        StreamBox(C,X,Y+H-1,W,1,SetColor(28,31,37));
+        if(StreamLive==I && class'StreamSeries'.default.Status[I]==1)
+            StreamBox(C,X,Y,3,H-1,SetColor(218,174,70));
+        StreamText(C,LabelText,X+6,Y+2,W-2*Col-12,0,Ink);
+        StreamText(C,RS,X+W-2*Col,Y+2,Col,0.5,StreamInk(0));
+        StreamText(C,BS,X+W-Col,Y+2,Col,0.5,StreamInk(1));
+    }
+    C.Font=OldFont; C.DrawColor=OldColor; C.Style=OldStyle;
+}
+
+// Keep the original string for fallback. Store names and teams at event time.
+// For the stock kill template use explicit tokens, including reversed templates
+// and identical player names. Other localized strings use longest literal match.
+function Snapshot(int I,PlayerReplicationInfo A, PlayerReplicationInfo B)
+{
+    local class<Weapon> W;
+    local string S,Tokenized;
+    local int P,Q;
+    FeedData[I].First=""; FeedData[I].Second=""; FeedData[I].Pattern="";
+    KillMessageQueue[I].XL=0;
+    if(A!=None) { FeedData[I].First=A.PlayerName; FeedData[I].TeamA=A.Team; }
+    if(B!=None) { FeedData[I].Second=B.PlayerName; FeedData[I].TeamB=B.Team; }
+    S=KillMessageQueue[I].StringMessage;
+    if(A!=None && B!=None && KillMessageQueue[I].Message.Name=='OVConfirmedHeadshot')
+    {
+        KillMessageQueue[I].StringMessage=A.PlayerName$"  >  HS  >  "$B.PlayerName;
+        FeedData[I].Pattern=Chr(1)$"  >  HS  >  "$Chr(2);
+        return;
+    }
+    W=class<Weapon>(KillMessageQueue[I].OptionalObject);
+    if(A!=None && B!=None && W!=None && S==class'GameInfo'.static.ParseKillMessage(A.PlayerName,B.PlayerName,W.default.ItemName,W.default.DeathMessage))
+    {
+        FeedData[I].Pattern=class'GameInfo'.static.ParseKillMessage(Chr(1),Chr(2),W.default.ItemName,W.default.DeathMessage);
+        return;
+    }
+    if(A!=None) P=Len(A.PlayerName);
+    if(B!=None) Q=Len(B.PlayerName);
+    while(S!="")
+    {
+        if(Q>0 && Left(S,Q)==FeedData[I].Second && (Q>P || P==0 || Left(S,P)!=FeedData[I].First))
+        { Tokenized=Tokenized$Chr(2); S=Mid(S,Q); Q=0; }
+        else if(P>0 && Left(S,P)==FeedData[I].First)
+        { Tokenized=Tokenized$Chr(1); S=Mid(S,P); P=0; }
+        else { Tokenized=Tokenized$Left(S,1); S=Mid(S,1); }
+    }
+    FeedData[I].Pattern=Tokenized;
+}
+
+function DrawFeedParts(Canvas C,int I,float Y)
+{
+    local string S,Part;
+    local int T,J,Pass;
+    local float X,W,H;
+    // Two passes account for spaces and the exact widths of separate runs.
+    for(Pass=0;Pass<2;Pass++)
+    {
+        S=FeedData[I].Pattern;
+        while(S!="")
+        {
+            T=255;
+            if(Asc(S)==1) { Part=FeedData[I].First; T=FeedData[I].TeamA; S=Mid(S,1); }
+            else if(Asc(S)==2) { Part=FeedData[I].Second; T=FeedData[I].TeamB; S=Mid(S,1); }
+            else
+            {
+                J=1;
+                while(J<Len(S) && Asc(Mid(S,J,1))!=1 && Asc(Mid(S,J,1))!=2) J++;
+                Part=Left(S,J); S=Mid(S,J);
+            }
+            C.TextSize(Part,W,H);
+            if(Pass==1)
+            {
+                C.SetPos(X+1,Y+1); C.DrawColor=SetColor(1,1,1); C.DrawTextClipped(Part);
+                C.SetPos(X,Y); C.DrawColor=StreamInk(T); C.DrawTextClipped(Part);
+            }
+            X+=W;
+        }
+        X=C.ClipX-6-X;
+    }
+    C.DrawColor=SetColor(255,255,255);
+}
+
 function DrawKillFeed(Canvas canvas)
 {
   local float XL, YL, YPos, FeedTop, ResScale, MsgY, ScoreRowH;
@@ -1914,7 +2196,7 @@ function DrawKillFeed(Canvas canvas)
   Canvas.StrLen("TEST", XL, YL);
   YPos = 0;
 
-  for (i=0; i<KILLFEED_LINES-1; i++)
+  for (i=0; i<KILLFEED_LINES; i++)
   {
     if ( KillMessageQueue[i].Message != None )
     {
@@ -1951,6 +2233,8 @@ function DrawKillFeed(Canvas canvas)
         Canvas.SetPos(Canvas.ClipX - KillMessageQueue[i].XL - 6, MsgY);
         KillMessageQueue[i].Message.Static.RenderComplexMessage(Canvas, KillMessageQueue[i].XL, YL, KillMessageQueue[i].StringMessage, KillMessageQueue[i].Switch, KillMessageQueue[i].RelatedPRI, None, KillMessageQueue[i].OptionalObject);
       }
+      else if(class'StreamSeries'.default.ColorFeed && FeedData[i].Pattern!="")
+        DrawFeedParts(Canvas,i,MsgY);
       else
       {
         Canvas.DrawColor = SetColor(255,255,255);
@@ -2881,11 +3165,12 @@ function DrawUAMVPFocus(Canvas Canvas)
   Canvas.DrawText(ScoreText,false);
 }
 
-function DrawUALastCapture(Canvas Canvas)
+function DrawUALastCapture(Canvas Canvas, out float CapX, out float CapY, out float CapW, out float CapH)
 {
   local string LastLabel, LastName, MVPLabel, MVPName;
   local float XL, YL, UIScale, LogoSize, LogoLeft, SpectRight, GapLeft, GapRight, X, Y;
   local float LastLabelW, LastNameW, MVPLabelW, MVPNameW, BlockW, LineGap;
+  local float BarX, BarY, BarW, BarH;
   local int Remaining;
   local bool bHasLastCap, bShowMVP;
 
@@ -2937,8 +3222,13 @@ function DrawUALastCapture(Canvas Canvas)
       BlockW = MVPLabelW + MVPNameW;
   }
 
-  // Estimate the right edge of the central spectator information panel.
-  SpectRight = Canvas.ClipX * 0.5 + Min(255 * UIScale, (Canvas.ClipX - 24 * UIScale) * 0.5);
+  if (PlayerOwner != None && PlayerOwner.PlayerReplicationInfo != None && PlayerOwner.PlayerReplicationInfo.bIsSpectator)
+  {
+    SpectatorBarBounds(Canvas, BarX, BarY, BarW, BarH);
+    SpectRight = BarX + BarW;
+  }
+  else
+    SpectRight = Canvas.ClipX*0.5 + FMin(255*UIScale, (Canvas.ClipX-24*UIScale)*0.5);
 
   // Mirror the watermark size logic so these labels occupy the free lane
   // between spectator information and the Unreal Arena logo.
@@ -2977,7 +3267,17 @@ function DrawUALastCapture(Canvas Canvas)
       X = Canvas.ClipX * 0.5 + 8 * UIScale;
   }
 
-  LineGap = 17 * UIScale;
+  LineGap = FMax(17 * UIScale, YL + 1);
+  CapX = X;
+  CapW = BlockW;
+  CapH = YL;
+  if (bShowMVP && bHasLastCap)
+    CapH += LineGap;
+  if (BarW > 0 && X < SpectRight + 8 && X + BlockW > BarX - 8 && Y < BarY + BarH + 8 && Y + CapH > BarY - 8)
+    Y = BarY - CapH - 8;
+  Y = FMax(0,ClearTextTop(X,Y,BlockW,CapH));
+  CapY = Y;
+  ReserveTextArea(X,Y,BlockW,CapH);
 
   if (bHasLastCap)
   {
@@ -3123,30 +3423,57 @@ function DrawUAPickupNotice(Canvas Canvas)
   Canvas.DrawText(UAPickupNotice, False);
 }
 
+simulated function float UABottomScale(Canvas C)
+{
+  if (C.ClipX >= 2200 || C.ClipY >= 1200) return 1.62;
+  return 1.35;
+}
+
+simulated function float UATimerHeight(Canvas C)
+{
+  return 36 * UABottomScale(C);
+}
+
+simulated function float UATimerTop(Canvas C)
+{
+  return C.ClipY - UATimerHeight(C) - 8 * UABottomScale(C);
+}
+
+// Measure the exact same line for the status bar reserve and for rendering.
+// The original gap from status bar to timer is 34 scaled units with an owner.
+// Keep both positions unless a tall font needs more space.
+simulated function float UAOwnerLayout(Canvas C, out string Line, out float W, out float H)
+{
+  local font Original;
+  local float S;
+  S = UABottomScale(C);
+  Line = "";
+  if (UAAmpOwnerName != "") Line = "AMP: " $ UAAmpOwnerName;
+  if (UABeltOwnerName != "")
+  {
+    if (Line != "") Line = Line $ "     ";
+    Line = Line $ "BELT: " $ UABeltOwnerName;
+  }
+  if (Line == "") { W=0; H=0; return 12*S; }
+  Original = C.Font;
+  C.Font = Font469_16;
+  C.StrLen(Line, W, H);
+  C.Font = Original;
+  W += 20;
+  H += 6;
+  return FMax(34*S, H + 12*S);
+}
+
 function DrawUAPowerupOwners(Canvas Canvas)
 {
   local string OwnerText;
-  local float XL, YL, X, Y, BoxW, BoxH;
-
-  if (UAAmpOwnerName == "" && UABeltOwnerName == "")
-    return;
-
-  if (UAAmpOwnerName != "")
-    OwnerText = "AMP: " $ UAAmpOwnerName;
-
-  if (UABeltOwnerName != "")
-  {
-    if (OwnerText != "")
-      OwnerText = OwnerText $ "     ";
-    OwnerText = OwnerText $ "BELT: " $ UABeltOwnerName;
-  }
-
+  local float X, Y, BoxW, BoxH, Available;
+  Available = UAOwnerLayout(Canvas, OwnerText, BoxW, BoxH);
+  if (OwnerText == "") return;
   Canvas.Font = Font469_16;
-  Canvas.StrLen(OwnerText, XL, YL);
-  BoxW = XL + 20;
-  BoxH = YL + 6;
   X = Canvas.ClipX * 0.5 - BoxW * 0.5;
-  Y = Canvas.ClipY - 64;
+  Y = UATimerTop(Canvas) - (Available + BoxH) * 0.5;
+  ReserveTextArea(X,Y,BoxW,BoxH);
 
   Canvas.Style = ERenderStyle.STY_Translucent;
   Canvas.DrawColor = SetColor(4,4,4);
@@ -3159,14 +3486,73 @@ function DrawUAPowerupOwners(Canvas Canvas)
   Canvas.DrawText(OwnerText, False);
 }
 
+// Discover the optional relay without creating a package dependency for the caster.
+simulated function string ObservedAccuracy(Pawn Target)
+{
+  local ReplicationInfo RI;
+  local string Reading, Prefix;
+
+  if (!class'OverlaySettings'.default.bShowAccuracy || Target == None ||
+      Target.Weapon == None || Target.PlayerReplicationInfo == None || PlayerOwner == None)
+    return "";
+  if (AccuracyView == None || AccuracyView.Owner != PlayerOwner)
+  {
+    AccuracyView = None;
+    if (Level.TimeSeconds < NextAccuracyLookup)
+      return "";
+    NextAccuracyLookup = Level.TimeSeconds + 1.0;
+    foreach PlayerOwner.ChildActors(class'ReplicationInfo', RI)
+      if (string(RI.Class) ~= "OVAccuracy.OVAccuracyView" && RI.Owner == PlayerOwner)
+      {
+        AccuracyView = RI;
+        break;
+      }
+  }
+  if (AccuracyView == None)
+    return "";
+
+  Prefix = Target.PlayerReplicationInfo.PlayerID $ "|" $ string(Target.Weapon.Class) $ "|";
+  Reading = AccuracyView.GetHumanName();
+  if (Len(Reading) <= Len(Prefix) || !(Left(Reading, Len(Prefix)) ~= Prefix))
+    return "";
+  return "ACC " $ Mid(Reading, Len(Prefix)) $ "%";
+}
+
+simulated function bool SpectatorBarBounds(Canvas C, out float X, out float Y, out float W, out float H)
+{
+  local float S, Reserve, OwnerW, OwnerH;
+  local string OwnerLine;
+  local bool Following;
+  S = UABottomScale(C);
+  Following = PawnOwner != None && PawnOwner != PlayerOwner &&
+    PawnOwner.PlayerReplicationInfo != None && !PawnOwner.PlayerReplicationInfo.bIsSpectator;
+  if (Following)
+  {
+    W = FMin(600*S, C.ClipX-24*S);
+    H = 38*S;
+  }
+  else
+  {
+    W = 126*S;
+    H = 28*S;
+  }
+  Reserve = 8*S;
+  if (class'OverlaySettings'.default.bShowItemTimer)
+    Reserve = C.ClipY - UATimerTop(C) + UAOwnerLayout(C, OwnerLine, OwnerW, OwnerH) - 6*S;
+  X = (C.ClipX-W)*0.5;
+  Y = C.ClipY-Reserve-H-6*S;
+  return Following;
+}
+
 simulated function DrawUASpectatorStatus(Canvas Canvas)
 {
-  local float BoxW, BoxH, BoxX, BoxY, XL, YL, UIScale, TimerReserve, IconSize;
+  local float BoxW, BoxH, BoxX, BoxY, XL, YL, UIScale, IconSize;
   local float LabelX, NameX, NameMaxW, StatsX, Gap, DividerX, StateX, StateReserve;
   local float TextY, IconY, LeftPad, RightPad, CenterStart, CenterWidth;
   local float WeaponX, WeaponMaxW, WeaponTextW, SeparatorW;
   local string PName, RawName, TeamText, HPValue, ArmorValue, NameBlock, AmpText, BootsText;
-  local string WeaponText, WeaponName, SeparatorText;
+  local string WeaponText, WeaponName, SeparatorText, AccuracyText;
+  local float AccuracyW, AccuracyX;
   local color Accent;
   local bool bFollowing, bObservedFC, bObservedAMP, bObservedBoots, bShowWeaponAmmo;
   local int NameChars, BootsCharge, WeaponChars;
@@ -3174,31 +3560,15 @@ simulated function DrawUASpectatorStatus(Canvas Canvas)
 
   // UT99 fonts are fixed-pixel. Keep normal layouts at 1.0 and only enlarge
   // slightly on high-resolution canvases so geometry and text stay coherent.
-  if (Canvas.ClipX >= 2200 || Canvas.ClipY >= 1200)
-    UIScale = 1.62;
-  else
-    UIScale = 1.35;
+  UIScale = UABottomScale(Canvas);
 
-  bFollowing = (PawnOwner != PlayerOwner && PawnOwner.PlayerReplicationInfo != None && !PawnOwner.PlayerReplicationInfo.bIsSpectator);
-
-  if (class'OverlaySettings'.default.bShowItemTimer)
-  {
-    TimerReserve = 50 * UIScale;
-    if (UAAmpOwnerName != "" || UABeltOwnerName != "")
-      TimerReserve += 22 * UIScale;
-  }
-  else
-    TimerReserve = 8 * UIScale;
+  bFollowing = SpectatorBarBounds(Canvas, BoxX, BoxY, BoxW, BoxH);
+  ReserveTextArea(BoxX,BoxY,BoxW,BoxH);
 
   Canvas.Style = ERenderStyle.STY_Translucent;
 
   if (!bFollowing)
   {
-    BoxW = 126 * UIScale;
-    BoxH = 28 * UIScale;
-    BoxX = Canvas.ClipX * 0.5 - BoxW * 0.5;
-    BoxY = Canvas.ClipY - TimerReserve - BoxH - 6 * UIScale;
-
     Canvas.DrawColor = SetColor(9,11,15);
     Canvas.SetPos(BoxX, BoxY);
     Canvas.DrawRect(Texture'white_1x1', BoxW, BoxH);
@@ -3258,15 +3628,6 @@ simulated function DrawUASpectatorStatus(Canvas Canvas)
     }
   }
 
-  // Responsive width with a safe margin on narrow 4:3 / low-res canvases.
-  // v2.2 adds current weapon/ammo on the same line, so give the bar a little
-  // more horizontal room while still clamping safely on narrow resolutions.
-  BoxW = 600 * UIScale;
-  if (BoxW > Canvas.ClipX - 24 * UIScale)
-    BoxW = Canvas.ClipX - 24 * UIScale;
-  BoxH = 38 * UIScale;
-  BoxX = Canvas.ClipX * 0.5 - BoxW * 0.5;
-  BoxY = Canvas.ClipY - TimerReserve - BoxH - 6 * UIScale;
   IconSize = 16 * UIScale;
   Gap = 12 * UIScale;
   LeftPad = 18 * UIScale;
@@ -3415,6 +3776,19 @@ simulated function DrawUASpectatorStatus(Canvas Canvas)
     Canvas.DrawColor = SetColor(210,214,220);
     Canvas.SetPos(WeaponX, BoxY + (BoxH - YL) * 0.5);
     Canvas.DrawText(WeaponText, False);
+
+    AccuracyText = ObservedAccuracy(PawnOwner);
+    if (AccuracyText != "")
+    {
+      AccuracyText = "| " $ AccuracyText;
+      Canvas.StrLen(AccuracyText, AccuracyW, YL);
+      AccuracyX = WeaponX + WeaponTextW + 8 * UIScale;
+      if (AccuracyX + AccuracyW <= StateX - Gap)
+      {
+        Canvas.SetPos(AccuracyX, BoxY + (BoxH - YL) * 0.5);
+        Canvas.DrawText(AccuracyText, False);
+      }
+    }
   }
 
   // Compact live-state badges for the player being followed.  They only
@@ -3745,10 +4119,7 @@ function DrawItemTimer (Canvas Canvas) // UA compact responsive horizontal spect
 
   // Match the status bar: fixed readable geometry at normal resolutions,
   // slightly larger on high-resolution displays.
-  if (Canvas.ClipX >= 2200 || Canvas.ClipY >= 1200)
-    UIScale = 1.62;
-  else
-    UIScale = 1.35;
+  UIScale = UABottomScale(Canvas);
 
   ItemCount = 0;
 
@@ -3766,7 +4137,7 @@ function DrawItemTimer (Canvas Canvas) // UA compact responsive horizontal spect
     return;
   }
 
-  ItemH = 36 * UIScale;
+  ItemH = UATimerHeight(Canvas);
   IconSize = 18 * UIScale;
   ItemW = 88 * UIScale;
 
@@ -3776,7 +4147,8 @@ function DrawItemTimer (Canvas Canvas) // UA compact responsive horizontal spect
 
   TotalW = ItemCount * ItemW;
   StartX = Canvas.ClipX * 0.5 - TotalW * 0.5;
-  BaseY = Canvas.ClipY - ItemH - 8 * UIScale;
+  BaseY = UATimerTop(Canvas);
+  ReserveTextArea(StartX,BaseY,TotalW,ItemH);
   CurX = StartX;
   i = 0;
 
