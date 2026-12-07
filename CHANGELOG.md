@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.3 - Caster Edition
+
+7 December 2026 · ToastyCL
+
+- Added Stream Settings for tournament titles, team names and up to five maps, with live captures and saved results.
+- Highlighted the followed player in the scoreboard and added team colors to the kill feed.
+- Improved Free Spect label placement, item owner and timer spacing, and the layout around Last cap and MVP.
+- Added optional server support for per-weapon accuracy, confirmed headshots and the custom UAAmplifier respawn timer.
+
+[Download the v2.3 ZIP](https://github.com/toastycl/OmniViewCTF-CasterED/releases/download/v2.3/OmniViewCTF_CasterED_v2.3.zip)
+
 ## v2.2 - Caster Edition
 Edit by **ToastyCL**.
 
